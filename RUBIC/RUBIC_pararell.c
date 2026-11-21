@@ -753,9 +753,33 @@ void RUBIC()
 	char s[10],*temp_s,*temp_s1;
 
 	// To control the iterations of the main loop
-	int rows_per_proc = (clst.rsize - 1) / 2 / nprocs; // rsize - 1 because the last row doesn't have any pairs
+	int rows_per_proc = (clst.rsize - 1) / (2 * nprocs); // rsize - 1 because the last row doesn't have any pairs
 	int start_row = rank * rows_per_proc, end_row_mirror = clst.rsize - 2 - start_row;
 	int end_row = (rank+1) * rows_per_proc - 1, start_row_mirror = clst.rsize - 2 - end_row;
+
+	// Divide remaining rows possible
+	// At most we will have each process leaving 1 pair of rows, that is remaining_rows <= nprocs * 2
+	// Therefore each process will at most have 1 or 2 extra rows of workload
+	int remaining_rows = (clst.rsize-1) % (2 * nprocs);
+	int extra2row = (remaining_rows > nprocs) ? remaining_rows % nprocs : 0;
+	int extra1row = (remaining_rows > nprocs) ? nprocs - extra2row : remaining_rows;
+	int delta;
+
+	if (rank < extra2row){
+		delta = 2 * rank;
+		start_row += delta;
+		end_row += delta + 2;
+	} else if(rank < (extra2row + extra1row)){
+		delta = 2 * extra2row + 1 * (rank - extra2row);
+		start_row += delta;
+		end_row += delta + 1;
+	} else{
+		delta = 2 * extra2row + 1 * extra1row;
+		start_row += delta;
+		end_row += delta;
+	}
+
+	if (rank == nprocs-1) end_row--;
 
 	t=(int *)calloc(clst.row_col+1,sizeof(int));
 	temp=(int *)calloc(clst.row_col+1,sizeof(int));
@@ -771,7 +795,7 @@ void RUBIC()
 	while( i <= end_row_mirror)
 	{
 		// Start with the mirror rows (to maintain worload balanced)
-		if (rank != nprocs - 1 && i == end_row + 1) // First condition to leave the last process with all the intermediate rows that are left
+		if (i == end_row + 1) // First condition to leave the last process with all the intermediate rows that are left
 		{
 			i = start_row_mirror;
 		}
