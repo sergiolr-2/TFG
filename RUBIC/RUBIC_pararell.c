@@ -320,6 +320,7 @@ void discard_clusters(){
 
 	int i, j, k, t, curr_div, last_div, tsize, found_component;
 	int clst_per_proc, start_i, start_i_compl, end_i, end_i_compl; //Used for dividing discarding worload.
+	int remaining_clsts, extra2clst, extra1clst, delta;
 
 	// bc.bcc[i] represents the template that would enter templateFoundInFile
 	// bc.bcc[j] represents a template that would hypothetically appear in fp4
@@ -331,15 +332,43 @@ void discard_clusters(){
 
 	// Each process obtains the range of clusteres bc.bcc[i] it needs to check wether to discard or not
 	// The strategy for obtaining the subset of clusters i is the same one as in the RUBIC algorithm (to balance worload)
-	clst_per_proc = (num_bicluster - 1) / 2 / nprocs; // num_bicluster -1 because first cluster is never checked
+	clst_per_proc = (num_bicluster - 1) / (2 * nprocs); // num_bicluster -1 because first cluster is never checked
 	start_i = rank * clst_per_proc; end_i_compl = num_bicluster - 2 - start_i;
 	end_i = (rank+1) * clst_per_proc - 1; start_i_compl = num_bicluster - 2 - end_i;
+
+	// Divide potentially remaining clusters
+	// Same strategy as in RUBIC
+	remaining_clsts = (num_bicluster - 1) % (2 * nprocs);
+	extra2clst = (remaining_clsts > nprocs) ? remaining_clsts % nprocs : 0;
+	extra1clst = (remaining_clsts > nprocs) ? nprocs - extra2clst : remaining_clsts;
+
+	if (rank < extra2clst){
+		delta = 2 * rank;
+		start_i += delta;
+		end_i += delta + 2;
+	} else if(rank < (extra2clst + extra1clst)){
+		delta = 2 * extra2clst + 1 * (rank - extra2clst);
+		start_i += delta;
+		end_i += delta + 1;
+	} else{
+		delta = 2 * extra2clst + 1 * extra1clst;
+		start_i += delta;
+		end_i += delta;
+	}
+
+	// if (rank == nprocs-1) end_i --;
+	if (rank == nprocs-1) end_i = end_i_compl;
+
+	// if (rank == 0)
+	// 	printf("%d clusters to discard, giving %d to each proc, remaining %d\n", num_bicluster, clst_per_proc*2, remaining_clsts);
+	// MPI_Barrier(MPI_COMM_WORLD);
+	// printf("Process %d - %d clusters (%d - %d) and (%d -%d)\n",rank, end_i - start_i+1+ end_i_compl - start_i_compl+1, start_i, end_i, start_i_compl, end_i_compl);
 
 	// Now we start the discarding process
 	i = start_i;
 	while (i <= end_i_compl){
 		
-		if (rank != nprocs - 1 && i == end_i + 1)
+		if (i == end_i + 1)
 		{
 			i = start_i_compl;
 		}
@@ -779,17 +808,14 @@ void RUBIC()
 		end_row += delta;
 	}
 
-	if (rank == nprocs-1) end_row--;
+	// if (rank == nprocs-1) end_row --;
+	if (rank == nprocs-1) end_row = end_row_mirror;
 
 	t=(int *)calloc(clst.row_col+1,sizeof(int));
 	temp=(int *)calloc(clst.row_col+1,sizeof(int));
 	temp_s=(char *)calloc(2*clst.row_col+1,sizeof(char));
 
-	// if (rank != nprocs-1)
 	// printf("Process %d: %d-%d and %d-%d\n", rank, start_row, end_row, start_row_mirror, end_row_mirror);
-
-	// if (rank == nprocs-1)
-	// printf("Process %d: %d-%d\n", rank,start_row, end_row_mirror);
 
 	i = start_row;
 	while( i <= end_row_mirror)
